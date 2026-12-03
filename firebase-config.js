@@ -8,4 +8,4 @@ window.FIREBASE_CONFIG = {
   appId: "1:271394763381:web:f51285d2c93ecdf1d6be3c"
 };
 // Username publik bot Telegram tanpa awalan @. Token bot disimpan di Secret Manager.
-window.TELEGRAM_BOT_USERNAME = "GANTI_USERNAME_BOT";
+window.TELEGRAM_BOT_USERNAME = "laporangkeuanganbersama_bot";
