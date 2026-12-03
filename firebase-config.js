@@ -3,7 +3,7 @@
 window.LAPORAN_FIREBASE_CONFIG = Object.freeze({
   apiKey: "AIzaSyDHj-T05ARgJVy0VT6LYAVP4USu-Q-mM-M",
   authDomain: "laporan-keuangan-715c5.firebaseapp.com",
-  databaseURL: "",
+  databaseURL: "https://laporan-keuangan-715c5-default-rtdb.asia-southeast1.firebasedatabase.app/",
   projectId: "laporan-keuangan-715c5",
   storageBucket: "laporan-keuangan-715c5.firebasestorage.app",
   messagingSenderId: "812585138885",
