@@ -4,4 +4,4 @@ window.FIREBASE_CONFIG = {
   projectId: "laporan-keuangan-68a2e",
   appId: "1:271394763381:web:f51285d2c93ecdf1d6be3c"
 };
-window.TELEGRAM_BOT_USERNAME = "USERNAME_BOT_TANPA_AT";
+window.laporangkeuanganbersama_bot = "USERNAME_BOT_TANPA_AT";
