@@ -192,7 +192,9 @@ function findCategory(type, phrase, payload = {}) {
 
 function findAccount(accounts, phrase) {
   const key = normalize(phrase);
-  return accounts.find(account => normalize(account.name) === key) || null;
+  return accounts.find(account => normalize(account.name) === key)
+    || accounts.find(account => normalize(account.name).endsWith(` ${key}`))
+    || null;
 }
 
 function findGoal(goals, phrase) {
@@ -530,6 +532,10 @@ function applyOperation(payload, op, updateId, today) {
 }
 
 async function stageOperation(env, auth, mapping, operation, chatId) {
+  const operations = Array.isArray(operation) ? operation : [operation];
+  const summary = operations.length > 1
+    ? operations.map((item, index) => `${index + 1}. ${operationSummary(item)}`).join('\n')
+    : operationSummary(operations[0]);
   const pendingPath = `telegramPending/${chatId}`;
   const existing = await firestoreGet(env, auth.token, pendingPath);
   if (existing) {
@@ -542,9 +548,9 @@ async function stageOperation(env, auth, mapping, operation, chatId) {
     }
   }
   const now = new Date();
-  const pending = { familyId: mapping.familyId, handledBy: auth.uid, operation, summary: operationSummary(operation), createdAt: now, expiresAt: new Date(now.getTime() + 10 * 60 * 1000) };
+  const pending = { familyId: mapping.familyId, handledBy: auth.uid, operation: operations.length === 1 ? operations[0] : null, operations: operations.length > 1 ? operations : null, summary, createdAt: now, expiresAt: new Date(now.getTime() + 10 * 60 * 1000) };
   await firestoreCommit(env, auth.token, [createWrite(env, pendingPath, pending)]);
-  await sendTelegram(env, chatId, `📝 Saya memahami:\n${operationSummary(operation)}\n\nBalas “ya” untuk simpan atau “tidak” untuk batal. Konfirmasi berlaku 10 menit.`);
+  await sendTelegram(env, chatId, `📝 Saya memahami ${operations.length > 1 ? `${operations.length} catatan` : 'catatan ini'}:\n${summary}\n\nBalas “ya” untuk simpan semuanya atau “tidak” untuk membatalkan semuanya. Konfirmasi berlaku 10 menit.`);
 }
 
 async function cancelPending(env, auth, chatId) {
@@ -579,7 +585,15 @@ async function confirmPending(env, auth, mapping, chatId, updateId) {
     if (!memberDoc || !stateDoc || !latestPending) return sendTelegram(env, chatId, 'Akun bot atau catatan tertunda tidak ditemukan.');
     let applied;
     try {
-      applied = applyOperation(decodeFields(stateDoc.fields).payload || {}, pending.operation, updateId, todayJakarta());
+      const operations = Array.isArray(pending.operations) && pending.operations.length ? pending.operations : [pending.operation];
+      let nextPayload = decodeFields(stateDoc.fields).payload || {};
+      const summaries = [];
+      for (let index = 0; index < operations.length; index++) {
+        const result = applyOperation(nextPayload, operations[index], operations.length > 1 ? `${updateId}_${index + 1}` : updateId, todayJakarta());
+        nextPayload = result.payload;
+        summaries.push(`${index + 1}. ${operationSummary(operations[index])}`);
+      }
+      applied = { payload: nextPayload, message: operations.length > 1 ? `✅ ${operations.length} catatan tersimpan:\n${summaries.join('\n')}` : `✅ Tersimpan: ${operationSummary(operations[0])}.` };
     } catch (error) {
       await firestoreCommit(env, auth.token, [{ delete: docName(env, pendingPath), currentDocument: { updateTime: latestPending.updateTime } }]);
       return sendTelegram(env, chatId, error.message);
@@ -649,7 +663,7 @@ async function processTelegramMessage(env, update) {
   const argument = text.split(/\s+/).slice(1).join(' ').trim();
   if (command === '/help' || command === '/start' && !argument || normalize(text) === 'bantuan') {
     return sendTelegram(env, chatId,
-      'Kirim catatan tanpa garis miring. Contoh:\n• 12/12/26 makan siang 20k (tanggal transaksi)\n• pemasukan ke Reksa Dana 50k (akun tujuan pemasukan)\n• 12/12/26 anggaran makanan 20k (anggaran Desember 2026)\n• 12/12/26 stok tambah Beras jumlah 5 (tanggal pergerakan stok)\n• 12/12/26 piutang tambah Budi 20000 (tanggal pencatatan piutang)\n• gaji 7,5 juta (tanggal hari ini)\n• anggaran makanan 10000 (anggaran bulan ini)\n• utang tambah Budi 20000 jatuh tempo besok\n• akun tambah BNI jenis bank saldo awal 500000\n• transfer dari BNI ke GoPay 100000\n• investasi beli BBCA 100000 dari BNI\n• investasi sesuaikan BBCA 1200000\n• target tambah Liburan 5000000 tenggat 20 Desember\n\nTanggal di awal menerima DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD; tahun dua digit berarti tahun 20xx. Tanggal dicatat pada transaksi, pembayaran, piutang/utang, stok, target, investasi, dan akun. Untuk anggaran, tanggal memilih bulan dan tahun anggaran. Tanpa tanggal, bot memakai hari/bulan saat ini. Bot merangkum perubahan dan menunggu jawaban “ya” atau “tidak”. Ketik “daftar akun”, “daftar piutang”, “daftar utang”, “daftar stok”, “daftar target”, atau “daftar investasi” untuk melihat catatan.');
+      'Kirim catatan tanpa garis miring. Bisa kirim satu catatan atau beberapa baris sekaligus. Contoh:\n• 12/12/26 makan siang 20k (tanggal transaksi)\n• pemasukan ke Reksa Dana 50k (akun tujuan pemasukan)\n• 04/12/26 pemasukan ke Kas Tunai 300\n• 04/12/26 pengeluaran Lainnya ke Kas Tunai 300\n• 01/12/26 pemasukan ke Kas Tunai 1k\n• 12/12/26 anggaran makanan 20k (anggaran Desember 2026)\n• 12/12/26 stok tambah Beras jumlah 5 (tanggal pergerakan stok)\n• 12/12/26 piutang tambah Budi 20000 (tanggal pencatatan piutang)\n• gaji 7,5 juta (tanggal hari ini)\n• anggaran makanan 10000 (anggaran bulan ini)\n• utang tambah Budi 20000 jatuh tempo besok\n• akun tambah BNI jenis bank saldo awal 500000\n• transfer dari BNI ke GoPay 100000\n• investasi beli BBCA 100000 dari BNI\n• investasi sesuaikan BBCA 1200000\n• target tambah Liburan 5000000 tenggat 20 Desember\n\nUntuk daftar, tulis satu catatan pada tiap baris. Tanggal di awal tiap baris menerima DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD; tahun dua digit berarti tahun 20xx. Tanpa tanggal, bot memakai hari ini. Daftar maksimal 8 baris dan dikonfirmasi sekaligus; balas “ya” untuk simpan semua atau “tidak” untuk membatalkan semua. Ketik “daftar akun”, “daftar piutang”, “daftar utang”, “daftar stok”, “daftar target”, atau “daftar investasi” untuk melihat catatan.');
   }
   const auth = await firebaseToken(env);
   const linkMatch = text.match(/^(?:\/link|\/start|hubungkan|tautkan)\s+([a-f0-9]{48})$/i);
@@ -666,27 +680,35 @@ async function processTelegramMessage(env, update) {
   const stateDoc = await firestoreGet(env, auth.token, `families/${mapping.familyId}/data/main`);
   if (!stateDoc) return sendTelegram(env, chatId, 'Data keluarga belum ditemukan. Pastikan akun bot masih menjadi anggota keluarga.');
   const payload = decodeFields(stateDoc.fields).payload || {};
-  let intentText = text, recordDate = todayJakarta();
-  const dated = text.match(/^((?:\d{1,2}[/.]\d{1,2}[/.]\d{2,4})|(?:20\d{2}-\d{1,2}-\d{1,2}))\s+(.+)$/);
-  if (dated) {
-    recordDate = parseDate(dated[1]);
-    if (!recordDate) return sendTelegram(env, chatId, 'Tanggal pencatatan tidak valid. Gunakan DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD.');
-    intentText = dated[2];
+  const lines = text.split(/\r?\n/).map(line => line.trim().replace(/^(?:[•*-]|\d+[.)])\s*/, '')).filter(Boolean);
+  if (!lines.length) return sendTelegram(env, chatId, 'Pesan kosong. Ketik “bantuan” untuk melihat contoh.');
+  if (lines.length > 8) return sendTelegram(env, chatId, 'Daftar maksimal 8 baris. Bagi menjadi beberapa pesan, lalu konfirmasi satu per satu.');
+  const operations = [];
+  for (let index = 0; index < lines.length; index++) {
+    let intentText = lines[index], recordDate = todayJakarta();
+    const dated = intentText.match(/^((?:\d{1,2}[/.]\d{1,2}[/.]\d{2,4})|(?:20\d{2}-\d{1,2}-\d{1,2}))\s+(.+)$/);
+    if (dated) {
+      recordDate = parseDate(dated[1]);
+      if (!recordDate) return sendTelegram(env, chatId, `Baris ${index + 1}: tanggal tidak valid. Gunakan DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD.`);
+      intentText = dated[2];
+    }
+    const result = parseIntent(intentText, payload, mapping, recordDate);
+    if (result.error) return sendTelegram(env, chatId, `Baris ${index + 1}: ${result.error}`);
+    if (result.read !== undefined) {
+      if (lines.length > 1) return sendTelegram(env, chatId, `Baris ${index + 1}: perintah daftar tidak dapat dicampur dengan catatan. Kirim perintah daftar secara terpisah.`);
+      if (dated && normalize(intentText) !== 'daftar anggaran') return sendTelegram(env, chatId, 'Tanggal di awal hanya dapat dipakai untuk melihat anggaran per bulan.');
+      return sendTelegram(env, chatId, result.read);
+    }
+    if (!result.operation) return sendTelegram(env, chatId, `Baris ${index + 1}: catatan belum terbaca. Ketik “bantuan” untuk contoh.`);
+    if (result.operation.kind === 'transaction' && result.operation.type === 'Transfer') {
+      const accounts = payload.accounts || [];
+      result.operation.accountNameFrom = accounts.find(a => a.id === result.operation.accountId)?.name;
+      result.operation.accountNameTo = accounts.find(a => a.id === result.operation.toAccountId)?.name;
+    }
+    if (result.operation.kind === 'investmentAdd') result.operation.accountName = (payload.accounts || []).find(a => a.id === result.operation.accountId)?.name;
+    operations.push(result.operation);
   }
-  const result = parseIntent(intentText, payload, mapping, recordDate);
-  if (result.error) return sendTelegram(env, chatId, result.error);
-  if (result.read !== undefined) {
-    if (dated && normalize(intentText) !== 'daftar anggaran') return sendTelegram(env, chatId, 'Tanggal di awal hanya dapat dipakai untuk melihat anggaran per bulan.');
-    return sendTelegram(env, chatId, result.read);
-  }
-  if (!result.operation) return sendTelegram(env, chatId, 'Catatan belum terbaca. Ketik “bantuan” untuk contoh.');
-  if (result.operation.kind === 'transaction' && result.operation.type === 'Transfer') {
-    const accounts = payload.accounts || [];
-    result.operation.accountNameFrom = accounts.find(a => a.id === result.operation.accountId)?.name;
-    result.operation.accountNameTo = accounts.find(a => a.id === result.operation.toAccountId)?.name;
-  }
-  if (result.operation.kind === 'investmentAdd') result.operation.accountName = (payload.accounts || []).find(a => a.id === result.operation.accountId)?.name;
-  return stageOperation(env, auth, mapping, result.operation, chatId);
+  return stageOperation(env, auth, mapping, operations.length === 1 ? operations[0] : operations, chatId);
 }
 
 async function removeTelegramLink(env, chatId, auth) {
