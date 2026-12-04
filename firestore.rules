@@ -94,21 +94,3 @@ service cloud.firestore {
       );
       allow create: if signedIn()
         && isMember(request.resource.data.familyId)
-        && request.resource.data.handledBy == request.auth.uid;
-      allow list, update, delete: if false;
-    }
-
-    // Satu catatan sementara per chat, hanya untuk konfirmasi aksi Telegram.
-    match /telegramPending/{chatId} {
-      allow get: if signedIn() && (
-        !exists(/databases/$(database)/documents/telegramPending/$(chatId))
-        || isMember(resource.data.familyId)
-      );
-      allow create, update: if signedIn()
-        && isMember(request.resource.data.familyId)
-        && request.resource.data.handledBy == request.auth.uid;
-      allow delete: if signedIn() && isMember(resource.data.familyId);
-      allow list: if false;
-    }
-  }
-}
