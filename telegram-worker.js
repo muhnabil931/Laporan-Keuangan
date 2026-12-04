@@ -665,7 +665,7 @@ async function processTelegramMessage(env, update) {
   if (dated) {
     recordDate = parseDate(dated[1]);
     if (!recordDate) return sendTelegram(env, chatId, 'Tanggal pencatatan tidak valid. Gunakan DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD.');
-    intentText = dated[3];
+    intentText = dated[2];
   }
   const result = parseIntent(intentText, payload, mapping, recordDate);
   if (result.error) return sendTelegram(env, chatId, result.error);
