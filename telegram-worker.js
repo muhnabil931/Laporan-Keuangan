@@ -289,14 +289,14 @@ function parseIntent(text, payload, mapping, recordDate = todayJakarta()) {
     }
     if (!rest) return { error: 'Nama akun belum diisi. Contoh: akun tambah Bank Jago jenis bank saldo awal 500000.' };
     if (accounts.some(a => normalize(a.name) === normalize(rest))) return { error: `Akun “${rest}” sudah ada.` };
-    return { operation: { kind: 'accountAdd', name: rest.slice(0, 60), type, opening } };
+    return { operation: { kind: 'accountAdd', name: rest.slice(0, 60), type, opening, createdAt: recordDate } };
   }
   if ((match = text.match(/^(?:akun\s+)?saldo\s+awal\s+(.+)$/i))) {
     const amount = parseAmount(match[1]);
     if (!amount) return { error: 'Format saldo awal: saldo awal <nama akun> <nominal>.' };
     const name = match[1].slice(0, amount.index).trim();
     const account = findAccount(accounts, name);
-    return account ? { operation: { kind: 'accountOpening', accountId: account.id, name: account.name, opening: amount.amount } } : { error: `Akun “${name}” tidak ditemukan.` };
+    return account ? { operation: { kind: 'accountOpening', accountId: account.id, name: account.name, opening: amount.amount, effectiveDate: recordDate } } : { error: `Akun “${name}” tidak ditemukan.` };
   }
 
   if ((match = text.match(/^(piutang|utang)\s+tambah\s+(.+)$/i))) {
@@ -355,7 +355,7 @@ function parseIntent(text, payload, mapping, recordDate = todayJakarta()) {
     if (qtyMatch) { quantity = Number(qtyMatch[1]); rest = rest.slice(0, qtyMatch.index).trim(); }
     const name = rest.replace(/^barang\s+/i, '').trim();
     if (!name || !Number.isSafeInteger(quantity) || quantity <= 0) return { error: 'Format stok: stok tambah Beras jumlah 5 harga beli 10000 harga jual 12000.' };
-    return { operation: { kind: 'inventoryAdd', name: name.slice(0, 80), category, quantity, buy, sell } };
+    return { operation: { kind: 'inventoryAdd', name: name.slice(0, 80), category, quantity, buy, sell, date: recordDate } };
   }
   if ((match = text.match(/^(?:persediaan|stok)\s+kurang\s+(.+)$/i))) {
     let rest = match[1].trim(), quantity = 1;
@@ -363,7 +363,7 @@ function parseIntent(text, payload, mapping, recordDate = todayJakarta()) {
     if (qtyMatch) { quantity = Number(qtyMatch[1]); rest = rest.slice(0, qtyMatch.index).trim(); }
     const item = inventory.find(x => normalize(x.name) === normalize(rest));
     if (!item) return { error: `Barang “${rest}” tidak ditemukan.` };
-    return { operation: { kind: 'inventoryRemove', itemId: item.id, name: item.name, quantity } };
+    return { operation: { kind: 'inventoryRemove', itemId: item.id, name: item.name, quantity, date: recordDate } };
   }
 
   if ((match = text.match(/^(?:target|target tabungan)\s+(?:tambah|buat)\s+(.+)$/i))) {
@@ -376,7 +376,7 @@ function parseIntent(text, payload, mapping, recordDate = todayJakarta()) {
     const category = categoryMatch ? findCategory('target', categoryMatch[1], payload) : cat('target')[0];
     if (categoryMatch) tail = tail.replace(categoryMatch[0], '');
     if (!category) return { error: `Kategori target tidak ditemukan. Pilihan: ${cat('target').join(', ')}.` };
-    return { operation: { kind: 'goalAdd', name: name.slice(0, 80), category, target: amount.amount, due: parseDate(tail) || '' } };
+    return { operation: { kind: 'goalAdd', name: name.slice(0, 80), category, target: amount.amount, due: parseDate(tail) || '', createdAt: recordDate } };
   }
   if ((match = text.match(/^(?:investasi|saham)\s+(beli|pembelian|sesuaikan|penyesuaian)\s+(.+)$/i))) {
     const amount = parseAmount(match[2]);
@@ -419,13 +419,13 @@ function operationSummary(op) {
       : `${op.type} ${formatRupiah(op.amount)} · ${op.category} · tanggal ${op.date}${op.note ? ` · ${op.note}` : ''}`;
     case 'budgetSet': return `Anggaran ${op.category} menjadi ${formatRupiah(op.amount)} untuk ${formatMonth(op.month || todayJakarta().slice(0, 7))}`;
     case 'budgetRemove': return `Hapus anggaran ${op.category} untuk ${formatMonth(op.month || todayJakarta().slice(0, 7))}`;
-    case 'accountAdd': return `Tambah akun ${op.name} (${op.type}) dengan saldo awal ${formatRupiah(op.opening)}`;
-    case 'accountOpening': return `Ubah saldo awal ${op.name} menjadi ${formatRupiah(op.opening)}`;
+    case 'accountAdd': return `Tambah akun ${op.name} (${op.type}) dengan saldo awal ${formatRupiah(op.opening)} · tanggal ${op.createdAt || todayJakarta()}`;
+    case 'accountOpening': return `Ubah saldo awal ${op.name} menjadi ${formatRupiah(op.opening)} · berlaku sejak ${op.effectiveDate || todayJakarta()}`;
     case 'debtAdd': return `Catat ${op.debtType === 'receivables' ? 'piutang' : 'utang'} ${op.name} sebesar ${formatRupiah(op.amount)} · tanggal catat ${op.createdAt}${op.due ? `, jatuh tempo ${op.due}` : ', tanpa tanggal jatuh tempo'}`;
     case 'debtSettle': return `${op.debtType === 'receivables' ? 'Terima pembayaran piutang' : 'Bayar utang'} ${op.name} sebesar ${formatRupiah(op.amount)} · tanggal ${op.date}`;
-    case 'inventoryAdd': return `Tambah stok ${op.name} sebanyak ${op.quantity}`;
-    case 'inventoryRemove': return `Kurangi stok ${op.name} sebanyak ${op.quantity}`;
-    case 'goalAdd': return `Buat target ${op.name} sebesar ${formatRupiah(op.target)}${op.due ? `, tenggat ${op.due}` : ''}`;
+    case 'inventoryAdd': return `Tambah stok ${op.name} sebanyak ${op.quantity} · tanggal ${op.date || todayJakarta()}`;
+    case 'inventoryRemove': return `Kurangi stok ${op.name} sebanyak ${op.quantity} · tanggal ${op.date || todayJakarta()}`;
+    case 'goalAdd': return `Buat target ${op.name} sebesar ${formatRupiah(op.target)} · tanggal ${op.createdAt || todayJakarta()}${op.due ? `, tenggat ${op.due}` : ''}`;
     case 'goalDeposit': return `Setor ${formatRupiah(op.amount)} ke target ${op.name} · tanggal ${op.date}`;
     case 'investmentAdd': return `${op.investmentType} ${op.name} sebesar ${formatRupiah(op.amount)} · tanggal ${op.date}${op.investmentType === 'Pembelian' ? ` · dari ${op.accountName || 'akun sumber'}` : ''}`;
     default: return 'Simpan catatan ini';
@@ -454,12 +454,13 @@ function applyOperation(payload, op, updateId, today) {
     case 'budgetRemove': { const month = op.month || today.slice(0, 7); delete next.budgets[month]?.[op.category]; if (next.budgets[month] && !Object.keys(next.budgets[month]).length) delete next.budgets[month]; break; }
     case 'accountAdd':
       if (next.accounts.some(a => normalize(a.name) === normalize(op.name))) throw new Error(`Akun “${op.name}” sudah ada.`);
-      next.accounts.push({ id: `telegram_${updateId}`, name: op.name, type: op.type, opening: op.opening });
+      next.accounts.push({ id: `telegram_${updateId}`, name: op.name, type: op.type, opening: op.opening, createdAt: op.createdAt || today, openingDate: op.createdAt || today });
       break;
     case 'accountOpening': {
       const account = next.accounts.find(a => a.id === op.accountId);
       if (!account) throw new Error('Akun tidak ditemukan.');
       account.opening = op.opening;
+      account.openingDate = op.effectiveDate || today;
       break;
     }
     case 'debtAdd': {
@@ -479,8 +480,11 @@ function applyOperation(payload, op, updateId, today) {
     }
     case 'inventoryAdd': {
       let item = next.inventory.find(x => normalize(x.name) === normalize(op.name));
-      if (!item) { item = { id: `telegram_${updateId}`, name: op.name, category: op.category || 'Umum', qty: 0, buy: 0, sell: 0 }; next.inventory.push(item); }
+      if (!item) { item = { id: `telegram_${updateId}`, name: op.name, category: op.category || 'Umum', qty: 0, buy: 0, sell: 0, createdAt: op.date || today, stockMovements: [] }; next.inventory.push(item); }
       item.qty = Number(item.qty || 0) + op.quantity;
+      item.stockMovements = Array.isArray(item.stockMovements) ? item.stockMovements : [];
+      item.stockMovements.push({ id: `telegram_${updateId}`, date: op.date || today, type: 'Tambah', quantity: op.quantity });
+      item.lastMovementAt = op.date || today;
       if (op.buy !== null && op.buy !== undefined) item.buy = op.buy;
       if (op.sell !== null && op.sell !== undefined) item.sell = op.sell;
       break;
@@ -490,11 +494,14 @@ function applyOperation(payload, op, updateId, today) {
       if (!item) throw new Error('Barang tidak ditemukan.');
       if (Number(item.qty) < op.quantity) throw new Error(`Stok ${item.name} hanya ${item.qty}.`);
       item.qty = Number(item.qty) - op.quantity;
+      item.stockMovements = Array.isArray(item.stockMovements) ? item.stockMovements : [];
+      item.stockMovements.push({ id: `telegram_${updateId}`, date: op.date || today, type: 'Kurang', quantity: op.quantity });
+      item.lastMovementAt = op.date || today;
       break;
     }
     case 'goalAdd':
       if (next.goals.some(g => normalize(g.name) === normalize(op.name))) throw new Error(`Target “${op.name}” sudah ada.`);
-      next.goals.push({ id: `telegram_${updateId}`, name: op.name, category: op.category || 'Umum', target: op.target, saved: 0, due: op.due || '' });
+      next.goals.push({ id: `telegram_${updateId}`, name: op.name, category: op.category || 'Umum', target: op.target, saved: 0, due: op.due || '', createdAt: op.createdAt || today });
       break;
     case 'goalDeposit': {
       const goal = next.goals.find(g => g.id === op.goalId);
@@ -636,7 +643,7 @@ async function processTelegramMessage(env, update) {
   const argument = text.split(/\s+/).slice(1).join(' ').trim();
   if (command === '/help' || command === '/start' && !argument || normalize(text) === 'bantuan') {
     return sendTelegram(env, chatId,
-      'Kirim catatan tanpa garis miring. Contoh:\n• 12/12/26 makan siang 20k (tanggal transaksi)\n• 12/12/26 anggaran makanan 20k (anggaran Desember 2026)\n• gaji 7,5 juta (tanggal hari ini)\n• anggaran makanan 10000 (anggaran bulan ini)\n• piutang tambah Budi 2000\n• utang tambah Budi 20000 jatuh tempo besok\n• akun tambah BNI jenis bank saldo awal 500000\n• transfer dari BNI ke GoPay 100000\n• investasi beli BBCA 100000 dari BNI\n• investasi sesuaikan BBCA 1200000\n• stok tambah Beras jumlah 5 harga beli 70000 harga jual 85000\n• target tambah Liburan 5000000 tenggat 20 Desember\n\nTanggal di awal menerima DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD; tahun dua digit berarti tahun 20xx. Untuk transaksi, tanggal itu menjadi tanggal transaksi. Untuk anggaran, tanggal memilih bulan dan tahun anggaran. Tanpa tanggal, bot memakai hari/bulan saat ini. Bot merangkum perubahan dan menunggu jawaban “ya” atau “tidak”. Ketik “daftar akun”, “daftar piutang”, “daftar utang”, “daftar stok”, “daftar target”, atau “daftar investasi” untuk melihat catatan.');
+      'Kirim catatan tanpa garis miring. Contoh:\n• 12/12/26 makan siang 20k (tanggal transaksi)\n• 12/12/26 anggaran makanan 20k (anggaran Desember 2026)\n• 12/12/26 stok tambah Beras jumlah 5 (tanggal pergerakan stok)\n• 12/12/26 piutang tambah Budi 20000 (tanggal pencatatan piutang)\n• gaji 7,5 juta (tanggal hari ini)\n• anggaran makanan 10000 (anggaran bulan ini)\n• utang tambah Budi 20000 jatuh tempo besok\n• akun tambah BNI jenis bank saldo awal 500000\n• transfer dari BNI ke GoPay 100000\n• investasi beli BBCA 100000 dari BNI\n• investasi sesuaikan BBCA 1200000\n• target tambah Liburan 5000000 tenggat 20 Desember\n\nTanggal di awal menerima DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD; tahun dua digit berarti tahun 20xx. Tanggal dicatat pada transaksi, pembayaran, piutang/utang, stok, target, investasi, dan akun. Untuk anggaran, tanggal memilih bulan dan tahun anggaran. Tanpa tanggal, bot memakai hari/bulan saat ini. Bot merangkum perubahan dan menunggu jawaban “ya” atau “tidak”. Ketik “daftar akun”, “daftar piutang”, “daftar utang”, “daftar stok”, “daftar target”, atau “daftar investasi” untuk melihat catatan.');
   }
   const auth = await firebaseToken(env);
   const linkMatch = text.match(/^(?:\/link|\/start|hubungkan|tautkan)\s+([a-f0-9]{48})$/i);
@@ -667,7 +674,6 @@ async function processTelegramMessage(env, update) {
     return sendTelegram(env, chatId, result.read);
   }
   if (!result.operation) return sendTelegram(env, chatId, 'Catatan belum terbaca. Ketik “bantuan” untuk contoh.');
-  if (dated && !['transaction', 'budgetSet', 'budgetRemove', 'debtAdd', 'debtSettle', 'goalDeposit', 'investmentAdd'].includes(result.operation.kind)) return sendTelegram(env, chatId, 'Tanggal di awal belum didukung untuk jenis catatan ini. Tanggal didukung untuk transaksi, anggaran, piutang/utang, setoran target, dan investasi.');
   if (result.operation.kind === 'transaction' && result.operation.type === 'Transfer') {
     const accounts = payload.accounts || [];
     result.operation.accountNameFrom = accounts.find(a => a.id === result.operation.accountId)?.name;
