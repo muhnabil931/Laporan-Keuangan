@@ -216,6 +216,7 @@ function parseTransaction(text, accounts, defaultAccountId, payload = {}, record
   const parsed = parseAmount(text);
   if (!parsed) return null;
   const clean = normalize(text);
+  const accountHint = text.slice(0, parsed.index).match(/\b(?:masuk ke|setor ke|simpan ke|menuju|ke)\s+(.+)$/i);
   const income = /\b(pemasukan|pendapatan|gaji|bonus|honor|terima|diterima|masuk|penjualan|usaha)\b/.test(clean);
   const type = income ? 'Pemasukan' : 'Pengeluaran';
   const patterns = income
@@ -225,9 +226,14 @@ function parseTransaction(text, accounts, defaultAccountId, payload = {}, record
   const mapped = patterns.find(([, pattern]) => pattern.test(clean))?.[0];
   const categoryList = getCategories(payload, income ? 'pemasukan' : 'pengeluaran');
   const category = customMatch || (categoryList.includes(mapped) ? mapped : categoryList.includes('Lainnya') ? 'Lainnya' : categoryList[0]);
-  const account = accounts.find(item => item.id === defaultAccountId) || accounts[0];
+  const account = accountHint
+    ? findAccount(accounts, accountHint[1])
+    : accounts.find(item => item.id === defaultAccountId) || accounts[0];
+  if (accountHint && !account) return { error: `Akun “${accountHint[1]}” tidak ditemukan. Ketik “daftar akun” untuk melihat nama akun.` };
   if (!account) return { error: 'Belum ada akun. Tambahkan akun di Kas & Bank dahulu.' };
-  const note = text.replace(text.slice(parsed.index, parsed.end), '').replace(/\b(pemasukan|pengeluaran|pendapatan|gaji|bonus|terima|diterima|masuk|penjualan|rp)\b/ig, '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  let noteSource = text.replace(text.slice(parsed.index, parsed.end), '');
+  if (accountHint) noteSource = noteSource.replace(accountHint[0], '');
+  const note = noteSource.replace(/\b(pemasukan|pengeluaran|pendapatan|gaji|bonus|terima|diterima|masuk|penjualan|rp)\b/ig, '').replace(/\s+/g, ' ').trim().slice(0, 160);
   return { operation: { kind: 'transaction', type, category, amount: parsed.amount, accountId: account.id, toAccountId: '', date: recordDate, note: note || 'Dicatat lewat Telegram' } };
 }
 
@@ -643,7 +649,7 @@ async function processTelegramMessage(env, update) {
   const argument = text.split(/\s+/).slice(1).join(' ').trim();
   if (command === '/help' || command === '/start' && !argument || normalize(text) === 'bantuan') {
     return sendTelegram(env, chatId,
-      'Kirim catatan tanpa garis miring. Contoh:\n• 12/12/26 makan siang 20k (tanggal transaksi)\n• 12/12/26 anggaran makanan 20k (anggaran Desember 2026)\n• 12/12/26 stok tambah Beras jumlah 5 (tanggal pergerakan stok)\n• 12/12/26 piutang tambah Budi 20000 (tanggal pencatatan piutang)\n• gaji 7,5 juta (tanggal hari ini)\n• anggaran makanan 10000 (anggaran bulan ini)\n• utang tambah Budi 20000 jatuh tempo besok\n• akun tambah BNI jenis bank saldo awal 500000\n• transfer dari BNI ke GoPay 100000\n• investasi beli BBCA 100000 dari BNI\n• investasi sesuaikan BBCA 1200000\n• target tambah Liburan 5000000 tenggat 20 Desember\n\nTanggal di awal menerima DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD; tahun dua digit berarti tahun 20xx. Tanggal dicatat pada transaksi, pembayaran, piutang/utang, stok, target, investasi, dan akun. Untuk anggaran, tanggal memilih bulan dan tahun anggaran. Tanpa tanggal, bot memakai hari/bulan saat ini. Bot merangkum perubahan dan menunggu jawaban “ya” atau “tidak”. Ketik “daftar akun”, “daftar piutang”, “daftar utang”, “daftar stok”, “daftar target”, atau “daftar investasi” untuk melihat catatan.');
+      'Kirim catatan tanpa garis miring. Contoh:\n• 12/12/26 makan siang 20k (tanggal transaksi)\n• pemasukan ke Reksa Dana 50k (akun tujuan pemasukan)\n• 12/12/26 anggaran makanan 20k (anggaran Desember 2026)\n• 12/12/26 stok tambah Beras jumlah 5 (tanggal pergerakan stok)\n• 12/12/26 piutang tambah Budi 20000 (tanggal pencatatan piutang)\n• gaji 7,5 juta (tanggal hari ini)\n• anggaran makanan 10000 (anggaran bulan ini)\n• utang tambah Budi 20000 jatuh tempo besok\n• akun tambah BNI jenis bank saldo awal 500000\n• transfer dari BNI ke GoPay 100000\n• investasi beli BBCA 100000 dari BNI\n• investasi sesuaikan BBCA 1200000\n• target tambah Liburan 5000000 tenggat 20 Desember\n\nTanggal di awal menerima DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD; tahun dua digit berarti tahun 20xx. Tanggal dicatat pada transaksi, pembayaran, piutang/utang, stok, target, investasi, dan akun. Untuk anggaran, tanggal memilih bulan dan tahun anggaran. Tanpa tanggal, bot memakai hari/bulan saat ini. Bot merangkum perubahan dan menunggu jawaban “ya” atau “tidak”. Ketik “daftar akun”, “daftar piutang”, “daftar utang”, “daftar stok”, “daftar target”, atau “daftar investasi” untuk melihat catatan.');
   }
   const auth = await firebaseToken(env);
   const linkMatch = text.match(/^(?:\/link|\/start|hubungkan|tautkan)\s+([a-f0-9]{48})$/i);
