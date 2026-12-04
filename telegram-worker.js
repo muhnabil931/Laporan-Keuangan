@@ -236,7 +236,7 @@ function parseTransaction(text, accounts, defaultAccountId, payload = {}, record
   let noteSource = text.replace(text.slice(parsed.index, parsed.end), '');
   if (accountHint) noteSource = noteSource.replace(accountHint[0], '');
   const note = noteSource.replace(/\b(pemasukan|pengeluaran|pendapatan|gaji|bonus|terima|diterima|masuk|penjualan|rp)\b/ig, '').replace(/\s+/g, ' ').trim().slice(0, 160);
-  return { operation: { kind: 'transaction', type, category, amount: parsed.amount, accountId: account.id, toAccountId: '', date: recordDate, note: note || 'Dicatat lewat Telegram' } };
+  return { operation: { kind: 'transaction', type, category, amount: parsed.amount, accountId: account.id, toAccountId: '', date: recordDate, note: note || 'dicatat lewat telegram' } };
 }
 
 function parseIntent(text, payload, mapping, recordDate = todayJakarta()) {
@@ -344,7 +344,7 @@ function parseIntent(text, payload, mapping, recordDate = todayJakarta()) {
     const from = findAccount(accounts, split[1]), to = findAccount(accounts, split[2]);
     if (!from || !to) return { error: 'Nama akun sumber atau tujuan tidak ditemukan. Ketik “daftar akun”.' };
     if (from.id === to.id) return { error: 'Akun sumber dan tujuan harus berbeda.' };
-    return { operation: { kind: 'transaction', type: 'Transfer', category: 'Transfer', amount: amount.amount, accountId: from.id, toAccountId: to.id, date: recordDate, note: 'Transfer lewat Telegram' } };
+    return { operation: { kind: 'transaction', type: 'Transfer', category: 'Transfer', amount: amount.amount, accountId: from.id, toAccountId: to.id, date: recordDate, note: 'transfer lewat telegram' } };
   }
 
   if ((match = text.match(/^(?:persediaan|stok)\s+tambah\s+(.+)$/i))) {
@@ -455,7 +455,7 @@ function applyOperation(payload, op, updateId, today) {
       if (!next.accounts.some(a => a.id === op.accountId)) throw new Error('Akun transaksi sudah tidak ada. Buat ulang catatannya.');
       if (op.type === 'Transfer' && !next.accounts.some(a => a.id === op.toAccountId)) throw new Error('Akun tujuan sudah tidak ada.');
       if (next.transactions.some(tx => tx.id === `telegram_${updateId}`)) return { payload: next, message: 'Catatan ini sudah tersimpan.' };
-      next.transactions.push({ id: `telegram_${updateId}`, type: op.type, date: op.date || today, amount: op.amount, category: op.category, accountId: op.accountId, toAccountId: op.toAccountId || '', note: op.note || 'Dicatat lewat Telegram' });
+      next.transactions.push({ id: `telegram_${updateId}`, type: op.type, date: op.date || today, amount: op.amount, category: op.category, accountId: op.accountId, toAccountId: op.toAccountId || '', note: op.note || 'dicatat lewat telegram' });
       return { payload: next, message: `✅ Tersimpan: ${operationSummary(op)}.` };
     }
     case 'budgetSet': { const month = op.month || today.slice(0, 7); next.budgets[month] = { ...(next.budgets[month] || {}), [op.category]: op.amount }; break; }
