@@ -1,0 +1,32 @@
+# Telegram di Cloudflare Worker Free
+
+File `telegram-worker.js` adalah webhook Telegram tanpa Firebase Cloud Functions. Worker memakai akun Firebase khusus sebagai anggota keluarga untuk mengakses Firestore REST API. Token bot dan kata sandi akun Worker perlu disimpan sebagai **Secrets** terenkripsi di Cloudflare Dashboard.
+
+Ikuti seluruh langkah pada [Panduan Pemasangan Gratis](PANDUAN_PEMASANGAN.md), khususnya bagian D. Proses ringkasnya:
+
+1. Buat bot melalui @BotFather.
+2. Buat akun Firebase khusus bot, lalu gabungkan akun itu ke keluarga melalui kode undangan.
+3. Buat Cloudflare Worker pada paket Free, lalu salin isi `telegram-worker.js` ke editor Worker.
+4. Tambahkan variables `FIREBASE_PROJECT_ID` dan `FIREBASE_API_KEY`, serta secrets `FIREBASE_BOT_EMAIL`, `FIREBASE_BOT_PASSWORD`, `TELEGRAM_BOT_TOKEN`, dan `TELEGRAM_WEBHOOK_SECRET`.
+5. Daftarkan URL Worker ke Telegram memakai `setWebhook` dan secret yang sama.
+6. Tautkan chat Telegram di Pengaturan aplikasi.
+
+Bot menerima chat pribadi dengan bahasa sehari-hari tanpa garis miring. Setiap perubahan data ditampilkan sebagai ringkasan terlebih dahulu; balas `ya` untuk menyimpan atau `tidak` untuk membatalkan. Konfirmasi berlaku 10 menit dan hanya satu catatan dapat menunggu per chat. Pesan yang tidak dikenali atau hanya pertanyaan tidak mengubah data. `bantuan` menampilkan petunjuk; perintah `/start`, `/help`, dan `/unlink` tetap tersedia.
+
+Contoh pesan yang didukung:
+
+- Transaksi otomatis memakai akun default yang dipilih saat menautkan Telegram: `makan siang 45 ribu`, `bensin 100.000`, `gaji 7,5 juta`.
+- Anggaran bulan berjalan: `anggaran makanan 10000`; hapus: `hapus anggaran makanan`; lihat: `daftar anggaran`.
+- Akun: `daftar akun`, `saldo BNI`, `akun tambah Bank Jago jenis bank saldo awal 500000`, `saldo awal BNI 1000000`.
+- Transfer: `transfer dari BNI ke GoPay 100000`.
+- Portofolio investasi: `investasi beli BBCA 100000 dari BNI` (akun sumber boleh dihilangkan untuk memakai akun default), `investasi sesuaikan BBCA 1200000`, `daftar investasi`. Pembelian membuat transaksi pengeluaran kategori Investasi; penyesuaian hanya menambah catatan nilai portofolio.
+- Piutang/utang: `piutang tambah Budi 2000`, `piutang tambah Budi 20000 jatuh tempo 2026-12-20`, `utang tambah Budi 20000 besok`, `daftar piutang`, `daftar utang`, `piutang bayar Budi`, `utang bayar Budi 20000`.
+- Tanggal jatuh tempo boleh kosong. Jika disertakan, bot mengenali `YYYY-MM-DD`, `DD/MM/YYYY`, `hari ini`, `besok`, `lusa`, `3 hari lagi`, dan tanggal seperti `20 Desember`. Jika tahun tidak ditulis, tanggal yang sudah lewat dianggap tahun berikutnya. Tanggal pencatatan dibuat otomatis mengikuti tanggal Asia/Jakarta saat konfirmasi.
+- Persediaan: `stok tambah Beras jumlah 5 harga beli 70000 harga jual 85000`, `stok kurang Beras jumlah 2`, `daftar stok`.
+- Target tabungan: `target tambah Liburan 5000000 tenggat 20 Desember`, `setoran Liburan 50000`, `daftar target`.
+
+Pelunasan piutang dicatat sebagai pemasukan dan pembayaran utang sebagai pengeluaran ke akun default Telegram. Setoran target dicatat sebagai pengeluaran kategori Tabungan dari akun default. Data anggaran menggunakan struktur anggaran kategori yang sama dengan aplikasi (bukan anggaran terpisah untuk setiap bulan). Untuk transaksi pemasukan/pengeluaran, kategori diperkirakan dari kata di pesan; jika tidak dikenali, kategori menjadi Lainnya. Tinjau ringkasan sebelum menjawab `ya`.
+
+Setelah mengganti isi Worker atau Firestore Rules, terbitkan ulang keduanya. Pastikan aturan yang dipasang mencakup koleksi `telegramPending` dari file `firestore.rules`.
+
+Cloudflare Workers Free memiliki batas pemakaian; jika batas terlampaui, Worker menolak permintaan sampai kuota tersedia lagi. Firebase Spark juga membatasi kuota Firestore. Jangan upgrade ke Workers Paid atau Firebase Blaze jika ingin tetap tanpa billing.
