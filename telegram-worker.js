@@ -709,7 +709,7 @@ export default {
       update = await request.json();
       await processTelegramMessage(env, update);
     } catch (error) {
-      console.error('Telegram update failed:', error.name, error.status || '', error.detail || '', error.message || '');
+      console.error('Telegram update failed:', error.name, error.status || '', error.detail || '', error.message || '', error.stack || '');
       const chatId = update?.message?.chat?.id;
       if (chatId && env.TELEGRAM_BOT_TOKEN) {
         try { await sendTelegram(env, chatId, 'Bot menerima pesan, tetapi gagal memprosesnya. Periksa konfigurasi Worker dan Firestore Rules.'); } catch (_) {}
