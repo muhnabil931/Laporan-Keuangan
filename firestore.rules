@@ -4,10 +4,25 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null;
     }
+
     function isMember(familyId) {
       return signedIn() && exists(
         /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
       );
+    }
+
+    // Planner Telegram memakai akun Firebase Worker khusus.
+    function plannerTelegramWorker() {
+      return signedIn()
+        && request.auth.uid == 'jVUjoQe2ntSjKLkfAwKTdZikugm1';
+    }
+
+    function workerMappedTo(userId, chatId) {
+      return plannerTelegramWorker()
+        && chatId is string
+        && chatId.size() > 0
+        && exists(/databases/$(database)/documents/plannerTelegramChats/$(chatId))
+        && get(/databases/$(database)/documents/plannerTelegramChats/$(chatId)).data.uid == userId;
     }
 
     match /families/{familyId} {
@@ -94,3 +109,85 @@ service cloud.firestore {
       );
       allow create: if signedIn()
         && isMember(request.resource.data.familyId)
+        && request.resource.data.handledBy == request.auth.uid;
+      allow list, update, delete: if false;
+    }
+
+    // Satu catatan sementara per chat, hanya untuk konfirmasi aksi Telegram.
+    match /telegramPending/{chatId} {
+      allow get: if signedIn() && (
+        !exists(/databases/$(database)/documents/telegramPending/$(chatId))
+        || isMember(resource.data.familyId)
+      );
+      allow create, update: if signedIn()
+        && isMember(request.resource.data.familyId)
+        && request.resource.data.handledBy == request.auth.uid;
+      allow delete: if signedIn() && isMember(resource.data.familyId);
+      allow list: if false;
+    }
+
+    match /users/{userId}/planner/{documentId} {
+      allow get, list: if signedIn() && request.auth.uid == userId
+        || (
+          resource.data.telegramChatId is string
+          && workerMappedTo(userId, resource.data.telegramChatId)
+        );
+
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && documentId == 'main';
+
+      allow update: if documentId == 'main' && (
+        (signedIn() && request.auth.uid == userId)
+        || (
+          plannerTelegramWorker()
+          && request.resource.data.telegramChatId is string
+          && request.resource.data.telegramChatId.size() > 0
+          && existsAfter(/databases/$(database)/documents/plannerTelegramChats/$(request.resource.data.telegramChatId))
+          && getAfter(/databases/$(database)/documents/plannerTelegramChats/$(request.resource.data.telegramChatId)).data.uid == userId
+        )
+        || (
+          plannerTelegramWorker()
+          && resource.data.telegramChatId is string
+          && request.resource.data.telegramChatId == ''
+          && workerMappedTo(userId, resource.data.telegramChatId)
+        )
+      );
+
+      allow delete: if signedIn()
+        && request.auth.uid == userId
+        && documentId == 'main';
+    }
+
+    match /plannerTelegramLinkCodes/{code} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt < request.time + duration.value(11, 'm');
+      allow get: if signedIn()
+        && (resource.data.uid == request.auth.uid || plannerTelegramWorker());
+      allow delete: if plannerTelegramWorker();
+      allow list, update: if false;
+    }
+
+    match /plannerTelegramChats/{chatId} {
+      allow get: if plannerTelegramWorker();
+      allow create, update: if plannerTelegramWorker()
+        && request.resource.data.uid is string
+        && exists(/databases/$(database)/documents/plannerTelegramLinkCodes/$(request.resource.data.linkCode))
+        && get(/databases/$(database)/documents/plannerTelegramLinkCodes/$(request.resource.data.linkCode)).data.uid == request.resource.data.uid
+        && get(/databases/$(database)/documents/plannerTelegramLinkCodes/$(request.resource.data.linkCode)).data.expiresAt > request.time;
+      allow delete: if plannerTelegramWorker();
+      allow list: if false;
+    }
+
+    match /plannerTelegramPending/{chatId} {
+      allow read, write: if plannerTelegramWorker();
+    }
+
+    match /plannerTelegramUpdates/{updateId} {
+      allow read, write: if plannerTelegramWorker();
+    }
+  }
+}
