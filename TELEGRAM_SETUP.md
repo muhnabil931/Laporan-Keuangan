@@ -33,3 +33,19 @@ Pelunasan piutang dicatat sebagai pemasukan dan pembayaran utang sebagai pengelu
 Kategori dikelola di Pengaturan aplikasi dan ikut tersimpan pada data keluarga Firebase. Worker membaca daftar tersebut saat memproses pesan. Setelah mengganti isi Worker atau Firestore Rules, terbitkan ulang keduanya. Pastikan aturan yang dipasang mencakup koleksi `telegramPending` dari file `firestore.rules`.
 
 Cloudflare Workers Free memiliki batas pemakaian; jika batas terlampaui, Worker menolak permintaan sampai kuota tersedia lagi. Firebase Spark juga membatasi kuota Firestore. Jangan upgrade ke Workers Paid atau Firebase Blaze jika ingin tetap tanpa billing.
+
+## 1 akun = 1 chat, terkunci ke pemiliknya
+
+Setiap chat Telegram terikat ke akun aplikasi yang membuat kode tautan, dan akun itu harus sudah menekan **Ini saya** di Pengaturan → Pasangan & identitas. Akibatnya:
+
+- Semua transaksi dari chat otomatis dicatat atas nama pemilik chat; ringkasan konfirmasi menampilkan `[Nama]`.
+- Menulis id atau nama sendiri di awal pesan boleh (`id 1 makan siang 20k`, `Budi bensin 50k`, `12/12/26 id 1 kopi 15k`). Menulis id/nama pasangan atau `bersama` ditolak.
+- Akun Kas & Bank milik pasangan tidak bisa dipakai (akun tanpa pemilik tetap boleh). Akun baru dari bot otomatis milik pemilik chat.
+- Satu akun hanya boleh punya satu chat. Menautkan chat kedua ditolak sampai chat lama dilepas dengan `/unlink`.
+- Anggaran, stok, utang/piutang, dan target bersifat bersama sehingga tidak dikunci per orang.
+
+Pasangan menautkan chat miliknya sendiri dari akunnya sendiri. Setelah mengganti `telegram-worker.js`, salin ulang ke editor Cloudflare Worker lalu **Save and deploy**. Firestore Rules tidak perlu diubah.
+
+## Pasang sebagai aplikasi Windows (PWA)
+
+Buka alamat web aplikasi di Edge atau Chrome (harus HTTPS), lalu klik tombol **Pasang aplikasi** di pojok kanan bawah, atau ikon pasang di address bar / menu ⋯ → Apps → Install. Ikon aplikasi memakai ikon biru yang sama. Setelah memperbarui, muat ulang dengan Ctrl+F5 agar service worker v9 aktif.

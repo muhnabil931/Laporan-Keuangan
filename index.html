@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#070b14"><meta name="color-scheme" content="dark">
 <title>Laporan Keuangan — Keuangan Keluarga</title><meta name="description" content="Catat dan pantau keuangan keluarga dengan mudah.">
-<link rel="manifest" href="./manifest.json"><link rel="icon" href="./icon.svg"><link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="manifest" href="./manifest.json"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <script src="https://cdn.tailwindcss.com"></script><script src="https://cdn.jsdelivr.net/npm/chart.js"></script><script src="https://unpkg.com/lucide@latest"></script>
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js"></script><script src="./firebase-config.js"></script><script src="./firebase-sync.js?v=2"></script><script src="./telegram-ui.js"></script>
 <style>
@@ -367,4 +367,9 @@ if(typeof initializeFirebase==='function'){initializeFirebase();
 if(window.lucide)lucide.createIcons();
 setTimeout(()=>{const g=document.getElementById('authGate');if(!unlocked&&g&&g.dataset.mode==='loading')setGateMode('error','Tidak dapat memeriksa sesi login. Periksa koneksi internet dan pastikan browser tidak memblokir penyimpanan (mis. mode privat), lalu muat ulang.')},9000);
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script><button id="installBtn" type="button" hidden style="position:fixed;right:16px;bottom:16px;z-index:60;padding:10px 16px;border:0;border-radius:12px;background:#1d4ed8;color:#fff;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.4);cursor:pointer">⬇ Pasang aplikasi</button><script>
+(function(){var ev=null,b=document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;if(b)b.hidden=false});
+if(b)b.addEventListener('click',function(){if(!ev)return;ev.prompt();ev.userChoice.finally(function(){ev=null;b.hidden=true})});
+window.addEventListener('appinstalled',function(){ev=null;if(b)b.hidden=true});})();
 </script></body></html>

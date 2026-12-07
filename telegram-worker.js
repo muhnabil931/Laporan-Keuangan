@@ -239,6 +239,51 @@ function parseTransaction(text, accounts, defaultAccountId, payload = {}, record
   return { operation: { kind: 'transaction', type, category, amount: parsed.amount, accountId: account.id, toAccountId: '', date: recordDate, note: note || 'dicatat lewat telegram' } };
 }
 
+
+// ---- Identitas pencatat (id orang) ----
+const PERSON_KEYS = ['p1', 'p2'];
+const PERSON_DEFAULT_NAMES = { p1: 'Suami', p2: 'Istri' };
+const PERSON_REQUIRED_KINDS = new Set(['transaction', 'debtSettle', 'goalDeposit', 'investmentAdd']);
+function personName(payload, key) {
+  return (payload?.people?.[key]?.name || '').trim() || PERSON_DEFAULT_NAMES[key];
+}
+function personAliases(payload) {
+  const rows = [];
+  PERSON_KEYS.forEach((key, i) => {
+    const n = i + 1, name = normalize(personName(payload, key));
+    [`id ${n}`, `id${n}`, `id:${n}`, `p${n}`, `#${n}`, name].forEach(alias => { if (alias) rows.push({ key, alias }); });
+  });
+  rows.push({ key: 'b', alias: 'bersama' }, { key: 'b', alias: 'id b' });
+  return rows.sort((a, b) => b.alias.length - a.alias.length);
+}
+// Mengambil identitas orang dari awal teks. Mengembalikan { key, rest } atau null.
+function extractPerson(text, payload) {
+  const clean = String(text || '').trim();
+  const norm = normalize(clean);
+  for (const { key, alias } of personAliases(payload)) {
+    if (norm === alias) return { key, rest: '' };
+    if (norm.startsWith(alias)) {
+      const next = norm.charAt(alias.length);
+      if (/[\s:,\-–]/.test(next)) {
+        // normalize() hanya menghapus aksen & menurunkan huruf, panjang karakter awal tetap sama untuk teks biasa
+        const rest = clean.slice(alias.length).replace(/^[\s:,\-–]+/, '').trim();
+        return { key, rest };
+      }
+    }
+  }
+  return null;
+}
+
+function ownPersonKey(payload, userId) {
+  return PERSON_KEYS.find(key => userId && payload?.people?.[key]?.uid === userId) || '';
+}
+function accountAllowed(payload, accountId, ownKey) {
+  if (!accountId) return true;
+  const account = (payload.accounts || []).find(a => a.id === accountId);
+  if (!account) return true;
+  return !PERSON_KEYS.includes(account.owner) || account.owner === ownKey;
+}
+
 function parseIntent(text, payload, mapping, recordDate = todayJakarta()) {
   const clean = normalize(text);
   const accounts = Array.isArray(payload.accounts) ? payload.accounts : [];
@@ -421,6 +466,11 @@ function parseIntent(text, payload, mapping, recordDate = todayJakarta()) {
 }
 
 function operationSummary(op) {
+  const who = op.by ? `[${op.byName || op.by}] ` : '';
+  return who + operationSummaryBody(op);
+}
+
+function operationSummaryBody(op) {
   switch (op.kind) {
     case 'transaction': return op.type === 'Transfer'
       ? `Transfer ${formatRupiah(op.amount)} dari ${op.accountNameFrom || 'akun sumber'} ke ${op.accountNameTo || 'akun tujuan'} · tanggal ${op.date}`
@@ -455,14 +505,14 @@ function applyOperation(payload, op, updateId, today) {
       if (!next.accounts.some(a => a.id === op.accountId)) throw new Error('Akun transaksi sudah tidak ada. Buat ulang catatannya.');
       if (op.type === 'Transfer' && !next.accounts.some(a => a.id === op.toAccountId)) throw new Error('Akun tujuan sudah tidak ada.');
       if (next.transactions.some(tx => tx.id === `telegram_${updateId}`)) return { payload: next, message: 'Catatan ini sudah tersimpan.' };
-      next.transactions.push({ id: `telegram_${updateId}`, type: op.type, date: op.date || today, amount: op.amount, category: op.category, accountId: op.accountId, toAccountId: op.toAccountId || '', note: op.note || 'dicatat lewat telegram' });
+      next.transactions.push({ ...(op.by ? { by: op.by } : {}), id: `telegram_${updateId}`, type: op.type, date: op.date || today, amount: op.amount, category: op.category, accountId: op.accountId, toAccountId: op.toAccountId || '', note: op.note || 'dicatat lewat telegram' });
       return { payload: next, message: `✅ Tersimpan: ${operationSummary(op)}.` };
     }
     case 'budgetSet': { const month = op.month || today.slice(0, 7); next.budgets[month] = { ...(next.budgets[month] || {}), [op.category]: op.amount }; break; }
     case 'budgetRemove': { const month = op.month || today.slice(0, 7); delete next.budgets[month]?.[op.category]; if (next.budgets[month] && !Object.keys(next.budgets[month]).length) delete next.budgets[month]; break; }
     case 'accountAdd':
       if (next.accounts.some(a => normalize(a.name) === normalize(op.name))) throw new Error(`Akun “${op.name}” sudah ada.`);
-      next.accounts.push({ id: `telegram_${updateId}`, name: op.name, type: op.type, opening: op.opening, createdAt: op.createdAt || today, openingDate: op.createdAt || today });
+      next.accounts.push({ ...(op.owner ? { owner: op.owner } : {}), id: `telegram_${updateId}`, name: op.name, type: op.type, opening: op.opening, createdAt: op.createdAt || today, openingDate: op.createdAt || today });
       break;
     case 'accountOpening': {
       const account = next.accounts.find(a => a.id === op.accountId);
@@ -482,7 +532,7 @@ function applyOperation(payload, op, updateId, today) {
       if (index < 0) throw new Error('Catatan utang/piutang sudah berubah. Ketik “daftar piutang” atau “daftar utang”, lalu coba lagi.');
       if (!next.accounts.some(a => a.id === op.accountId)) throw new Error('Akun pembayaran tidak ditemukan.');
       const item = list[index];
-      next.transactions.push({ id: `telegram_${updateId}`, type: op.debtType === 'receivables' ? 'Pemasukan' : 'Pengeluaran', date: op.date || today, amount: Number(item.amount), category: 'Lainnya', accountId: op.accountId, toAccountId: '', note: `${op.debtType === 'receivables' ? 'Pelunasan piutang' : 'Pembayaran utang'}: ${item.name}` });
+      next.transactions.push({ ...(op.by ? { by: op.by } : {}), id: `telegram_${updateId}`, type: op.debtType === 'receivables' ? 'Pemasukan' : 'Pengeluaran', date: op.date || today, amount: Number(item.amount), category: 'Lainnya', accountId: op.accountId, toAccountId: '', note: `${op.debtType === 'receivables' ? 'Pelunasan piutang' : 'Pembayaran utang'}: ${item.name}` });
       list.splice(index, 1);
       break;
     }
@@ -516,13 +566,13 @@ function applyOperation(payload, op, updateId, today) {
       if (!goal) throw new Error('Target tabungan tidak ditemukan.');
       if (!next.accounts.some(a => a.id === op.accountId)) throw new Error('Akun sumber dana tidak ditemukan.');
       goal.saved = Number(goal.saved || 0) + op.amount;
-      next.transactions.push({ id: `telegram_${updateId}`, type: 'Pengeluaran', date: op.date || today, amount: op.amount, category: 'Tabungan', accountId: op.accountId, toAccountId: '', note: `Setoran target: ${goal.name}` });
+      next.transactions.push({ ...(op.by ? { by: op.by } : {}), id: `telegram_${updateId}`, type: 'Pengeluaran', date: op.date || today, amount: op.amount, category: 'Tabungan', accountId: op.accountId, toAccountId: '', note: `Setoran target: ${goal.name}` });
       break;
     }
     case 'investmentAdd': {
       if (!next.accounts.some(a => a.id === op.accountId)) throw new Error('Akun sumber dana tidak ditemukan.');
       const entryId = `telegram_${updateId}`;
-      if (op.investmentType === 'Pembelian') next.transactions.push({ id: entryId, type: 'Pengeluaran', date: op.date || today, amount: op.amount, category: 'Investasi', accountId: op.accountId, toAccountId: '', note: `Pembelian ${op.name}` });
+      if (op.investmentType === 'Pembelian') next.transactions.push({ ...(op.by ? { by: op.by } : {}), id: entryId, type: 'Pengeluaran', date: op.date || today, amount: op.amount, category: 'Investasi', accountId: op.accountId, toAccountId: '', note: `Pembelian ${op.name}` });
       next.investments.push({ id: entryId, name: op.name, category: op.category || 'Investasi', date: op.date || today, value: op.amount, kind: op.investmentType });
       break;
     }
@@ -634,6 +684,15 @@ async function telegramLink(env, message, code, updateId, auth) {
   ]);
   if (!memberDoc) return sendTelegram(env, chatId, 'Akun bot belum menjadi anggota keluarga. Tambahkan akun bot melalui kode undangan keluarga dahulu.');
   if (updateDoc) return;
+  const stateDoc = await firestoreGet(env, auth.token, `families/${link.familyId}/data/main`);
+  const linkPayload = stateDoc ? (decodeFields(stateDoc.fields).payload || {}) : {};
+  if (!ownPersonKey(linkPayload, link.requestedBy)) return sendTelegram(env, chatId, 'Akun Anda belum ditandai sebagai salah satu orang. Buka aplikasi → Pengaturan → Pasangan & identitas, tekan “Ini saya”, lalu buat kode tautan baru.');
+  const listResponse = await fetch(`${docUrl(env, `families/${link.familyId}/telegram`)}?pageSize=50`, { headers: { authorization: `Bearer ${auth.token}` } });
+  if (listResponse.ok) {
+    const listed = await listResponse.json();
+    const clash = (listed.documents || []).map(d => decodeFields(d.fields)).find(d => d.userId === link.requestedBy && String(d.chatId) !== chatId);
+    if (clash) return sendTelegram(env, chatId, 'Akun ini sudah tertaut ke satu chat Telegram lain (1 akun = 1 chat). Kirim /unlink dari chat yang lama dulu, lalu tautkan ulang.');
+  }
   const familyChatPath = `families/${link.familyId}/telegram/${chatId}`;
   const mappingPath = `telegramChats/${chatId}`;
   const linkedAt = new Date();
@@ -663,7 +722,7 @@ async function processTelegramMessage(env, update) {
   const argument = text.split(/\s+/).slice(1).join(' ').trim();
   if (command === '/help' || command === '/start' && !argument || normalize(text) === 'bantuan') {
     return sendTelegram(env, chatId,
-      'Kirim catatan tanpa garis miring. Bisa kirim satu catatan atau beberapa baris sekaligus. Contoh:\n• 12/12/26 makan siang 20k (tanggal transaksi)\n• pemasukan ke Reksa Dana 50k (akun tujuan pemasukan)\n• 04/12/26 pemasukan ke Kas Tunai 300\n• 04/12/26 pengeluaran Lainnya ke Kas Tunai 300\n• 01/12/26 pemasukan ke Kas Tunai 1k\n• 12/12/26 anggaran makanan 20k (anggaran Desember 2026)\n• 12/12/26 stok tambah Beras jumlah 5 (tanggal pergerakan stok)\n• 12/12/26 piutang tambah Budi 20000 (tanggal pencatatan piutang)\n• gaji 7,5 juta (tanggal hari ini)\n• anggaran makanan 10000 (anggaran bulan ini)\n• utang tambah Budi 20000 jatuh tempo besok\n• akun tambah BNI jenis bank saldo awal 500000\n• transfer dari BNI ke GoPay 100000\n• investasi beli BBCA 100000 dari BNI\n• investasi sesuaikan BBCA 1200000\n• target tambah Liburan 5000000 tenggat 20 Desember\n\nUntuk daftar, tulis satu catatan pada tiap baris. Tanggal di awal tiap baris menerima DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD; tahun dua digit berarti tahun 20xx. Tanpa tanggal, bot memakai hari ini. Daftar maksimal 8 baris dan dikonfirmasi sekaligus; balas “ya” untuk simpan semua atau “tidak” untuk membatalkan semua. Ketik “daftar akun”, “daftar piutang”, “daftar utang”, “daftar stok”, “daftar target”, atau “daftar investasi” untuk melihat catatan.');
+      'Kirim catatan tanpa garis miring. Chat ini terkunci ke satu orang: semua catatan otomatis atas nama pemilik chat dan tidak bisa mengatasnamakan pasangan. Bisa satu catatan atau beberapa baris sekaligus. Contoh:\n• 12/12/26 makan siang 20k (tanggal transaksi)\n• pemasukan ke Reksa Dana 50k (akun tujuan pemasukan)\n• 04/12/26 pemasukan ke Kas Tunai 300\n• 04/12/26 pengeluaran Lainnya ke Kas Tunai 300\n• 01/12/26 pemasukan ke Kas Tunai 1k\n• 12/12/26 anggaran makanan 20k (anggaran Desember 2026)\n• 12/12/26 stok tambah Beras jumlah 5 (tanggal pergerakan stok)\n• 12/12/26 piutang tambah Budi 20000 (tanggal pencatatan piutang)\n• gaji 7,5 juta (tanggal hari ini)\n• anggaran makanan 10000 (anggaran bulan ini)\n• utang tambah Budi 20000 jatuh tempo besok\n• akun tambah BNI jenis bank saldo awal 500000\n• transfer dari BNI ke GoPay 100000\n• investasi beli BBCA 100000 dari BNI\n• investasi sesuaikan BBCA 1200000\n• target tambah Liburan 5000000 tenggat 20 Desember\n\nUntuk daftar, tulis satu catatan pada tiap baris. Tanggal di awal tiap baris menerima DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD; tahun dua digit berarti tahun 20xx. Tanpa tanggal, bot memakai hari ini. Daftar maksimal 8 baris dan dikonfirmasi sekaligus; balas “ya” untuk simpan semua atau “tidak” untuk membatalkan semua. Ketik “daftar akun”, “daftar piutang”, “daftar utang”, “daftar stok”, “daftar target”, atau “daftar investasi” untuk melihat catatan.');
   }
   const auth = await firebaseToken(env);
   const linkMatch = text.match(/^(?:\/link|\/start|hubungkan|tautkan)\s+([a-f0-9]{48})$/i);
@@ -684,13 +743,29 @@ async function processTelegramMessage(env, update) {
   if (!lines.length) return sendTelegram(env, chatId, 'Pesan kosong. Ketik “bantuan” untuk melihat contoh.');
   if (lines.length > 8) return sendTelegram(env, chatId, 'Daftar maksimal 8 baris. Bagi menjadi beberapa pesan, lalu konfirmasi satu per satu.');
   const operations = [];
+  const ownKey = ownPersonKey(payload, mapping.userId);
+  if (!ownKey) return sendTelegram(env, chatId, 'Akun Anda belum ditandai sebagai salah satu orang. Buka aplikasi → Pengaturan → Pasangan & identitas, tekan “Ini saya”, lalu tautkan ulang Telegram.');
+  const ownName = personName(payload, ownKey);
+  const dateRe = /^((?:\d{1,2}[/.]\d{1,2}[/.]\d{2,4})|(?:20\d{2}-\d{1,2}-\d{1,2}))\s+(.+)$/;
   for (let index = 0; index < lines.length; index++) {
     let intentText = lines[index], recordDate = todayJakarta();
-    const dated = intentText.match(/^((?:\d{1,2}[/.]\d{1,2}[/.]\d{2,4})|(?:20\d{2}-\d{1,2}-\d{1,2}))\s+(.+)$/);
+    // Chat ini terkunci ke satu orang. Nama/id di awal pesan boleh ditulis, tetapi harus milik sendiri.
+    let found = extractPerson(intentText, payload);
+    if (found) {
+      if (found.key !== ownKey) return sendTelegram(env, chatId, `Baris ${index + 1}: chat ini hanya untuk ${ownName}. Anda tidak bisa mencatat atas nama ${found.key === 'b' ? 'Bersama' : personName(payload, found.key)}.`);
+      if (!found.rest) continue;
+      intentText = found.rest;
+    }
+    const dated = intentText.match(dateRe);
     if (dated) {
       recordDate = parseDate(dated[1]);
       if (!recordDate) return sendTelegram(env, chatId, `Baris ${index + 1}: tanggal tidak valid. Gunakan DD/MM/YY, DD/MM/YYYY, atau YYYY-MM-DD.`);
       intentText = dated[2];
+      found = extractPerson(intentText, payload);
+      if (found) {
+        if (found.key !== ownKey) return sendTelegram(env, chatId, `Baris ${index + 1}: chat ini hanya untuk ${ownName}. Anda tidak bisa mencatat atas nama ${found.key === 'b' ? 'Bersama' : personName(payload, found.key)}.`);
+        if (found.rest) intentText = found.rest;
+      }
     }
     const result = parseIntent(intentText, payload, mapping, recordDate);
     if (result.error) return sendTelegram(env, chatId, `Baris ${index + 1}: ${result.error}`);
@@ -700,6 +775,17 @@ async function processTelegramMessage(env, update) {
       return sendTelegram(env, chatId, result.read);
     }
     if (!result.operation) return sendTelegram(env, chatId, `Baris ${index + 1}: catatan belum terbaca. Ketik “bantuan” untuk contoh.`);
+    const op = result.operation;
+    if (PERSON_REQUIRED_KINDS.has(op.kind)) {
+      op.by = ownKey;
+      op.byName = ownName;
+    }
+    if (['transaction', 'debtSettle', 'goalDeposit', 'investmentAdd', 'accountOpening'].includes(op.kind)) {
+      if (!accountAllowed(payload, op.accountId, ownKey) || !accountAllowed(payload, op.toAccountId, ownKey)) {
+        return sendTelegram(env, chatId, `Baris ${index + 1}: akun itu milik pasangan Anda. Chat ini hanya bisa memakai akun ${ownName} atau akun tanpa pemilik.`);
+      }
+    }
+    if (op.kind === 'accountAdd') op.owner = ownKey;
     if (result.operation.kind === 'transaction' && result.operation.type === 'Transfer') {
       const accounts = payload.accounts || [];
       result.operation.accountNameFrom = accounts.find(a => a.id === result.operation.accountId)?.name;
@@ -708,6 +794,7 @@ async function processTelegramMessage(env, update) {
     if (result.operation.kind === 'investmentAdd') result.operation.accountName = (payload.accounts || []).find(a => a.id === result.operation.accountId)?.name;
     operations.push(result.operation);
   }
+  if (!operations.length) return sendTelegram(env, chatId, 'Nama sudah dikenali, tetapi belum ada catatannya. Contoh: “makan siang 20k”.');
   return stageOperation(env, auth, mapping, operations.length === 1 ? operations[0] : operations, chatId);
 }
 
