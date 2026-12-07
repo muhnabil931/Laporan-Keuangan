@@ -1,6 +1,6 @@
 {
-  "name": "Laporan Keuangan — Keuangan Keluarga",
-  "short_name": "Keuangan",
+  "name": "Laporan Keuangan Keluarga",
+  "short_name": "Laporan Keuangan",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -32,7 +32,7 @@
       "purpose": "any"
     }
   ],
-  "id": "./",
+  "id": "laporan-keuangan-keluarga",
   "lang": "id",
   "description": "Catatan keuangan keluarga: transaksi, anggaran, tabungan, dan laporan.",
   "categories": [
