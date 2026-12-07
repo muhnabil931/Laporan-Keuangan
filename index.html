@@ -45,6 +45,10 @@ header{background:rgba(7,12,24,.88)!important;border-color:var(--line)!important
 #sidebar{background:var(--bg2)!important;border-color:var(--line)!important}
 .logo-box{background:linear-gradient(135deg,#2563eb,#1e40af)}
 .user-chip{background:var(--accent-soft);border:1px solid #1d3a73}
+#sidebar{overflow:hidden}
+#sideNav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-right:-8px;padding-right:8px}
+#userChip{flex:none;margin-top:12px}
+@media(max-height:640px){#sidebar .mb-8{margin-bottom:14px}#userChip{padding:8px 10px}#userChip>div:first-child,#userChip>div:nth-child(3){display:none}#userChip button{margin-top:6px;padding:6px 10px}}
 /* override utilitas Tailwind agar tampil gelap */
 body .bg-white{background-color:var(--card)}
 body .border-gray-100,body .border-gray-50{border-color:var(--line)}
