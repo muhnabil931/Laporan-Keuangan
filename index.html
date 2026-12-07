@@ -5,7 +5,7 @@
 <title>Laporan Keuangan — Keuangan Keluarga</title><meta name="description" content="Catat dan pantau keuangan keluarga dengan mudah.">
 <link rel="manifest" href="./manifest.json"><link rel="icon" href="./icon.svg"><link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <script src="https://cdn.tailwindcss.com"></script><script src="https://cdn.jsdelivr.net/npm/chart.js"></script><script src="https://unpkg.com/lucide@latest"></script>
-<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js"></script><script src="./firebase-config.js"></script><script src="./firebase-sync.js"></script><script src="./telegram-ui.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js"></script><script src="./firebase-config.js"></script><script src="./firebase-sync.js?v=2"></script><script src="./telegram-ui.js"></script>
 <style>
 :root{--bg:#050913;--bg2:#09101e;--card:#0c1426;--card2:#111c35;--line:#1a2845;--text:#e8eefb;--muted:#8da1c4;--faint:#647799;--accent:#3b82f6;--accent-soft:rgba(59,130,246,.16);color-scheme:dark}
 *{box-sizing:border-box}
@@ -355,8 +355,12 @@ function submitDeposit(e,tid){
   closeModal();save();toast('Setoran dicatat');
 }
 
-if(typeof initializeFirebase==='function')initializeFirebase();else setGateMode('error','Berkas firebase-sync.js tidak termuat. Periksa unggahan file, lalu muat ulang.');
+if(typeof initializeFirebase==='function'){initializeFirebase();
+  /* cadangan bila firebase-sync.js yang terbuka masih versi lama (tanpa hook gerbang) */
+  if(window.syncAuth&&typeof mergePeople!=='function')window.syncAuth.onAuthStateChanged(u=>onAuthGate(u));
+  if(!window.syncAuth&&!unlocked)onAuthGate(null,window.firebase?'noconfig':'nosdk');
+}else setGateMode('error','Berkas firebase-sync.js tidak termuat. Periksa unggahan file, lalu muat ulang.');
 if(window.lucide)lucide.createIcons();
-setTimeout(()=>{const g=document.getElementById('authGate');if(!unlocked&&g&&g.dataset.mode==='loading')setGateMode('error','Tidak dapat memeriksa sesi login. Periksa koneksi internet, lalu muat ulang.')},9000);
+setTimeout(()=>{const g=document.getElementById('authGate');if(!unlocked&&g&&g.dataset.mode==='loading')setGateMode('error','Tidak dapat memeriksa sesi login. Periksa koneksi internet dan pastikan browser tidak memblokir penyimpanan (mis. mode privat), lalu muat ulang.')},9000);
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
