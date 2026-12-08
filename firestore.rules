@@ -17,7 +17,7 @@ service cloud.firestore {
     }
 
     function plannerMemberB() {
-      return 'uSeWM8ggCMua8dMlYwdlb1XzcSjo1';
+      return 'SeWM8ggCMua8dMlYwdlb1XzcSjo1';
     }
 
     function plannerPartnerRead(userId) {
@@ -29,7 +29,7 @@ service cloud.firestore {
 
     function plannerTelegramWorker() {
       return signedIn()
-        && request.auth.uid == 'jVUjoQe2ntSjKLkfAwKTdZikugm1';
+        && request.auth.uid == 'U48amSMImaTZkTWtOdRAlQdr8Rl1';
     }
 
     function workerMappedTo(userId, chatId) {
