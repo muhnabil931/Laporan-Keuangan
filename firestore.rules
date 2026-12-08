@@ -13,11 +13,11 @@ service cloud.firestore {
 
     // Dua akun pasangan saling boleh MEMBACA planner (tanpa hak mengubah).
     function plannerMemberA() {
-      return 'MutauT0w72PCYHeo8VXvHU2uHtF2';
+      return 'iaLlQgeE90O5kcRkAT75x1E4CX32';
     }
 
     function plannerMemberB() {
-      return 'upTauKN0DOSBTcJFJRTaDLHlZrt1';
+      return 'uSeWM8ggCMua8dMlYwdlb1XzcSjo1';
     }
 
     function plannerPartnerRead(userId) {
