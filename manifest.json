@@ -1,11 +1,23 @@
 {
-  "name": "Laporan Keuangan Keluarga",
-  "short_name": "Laporan Keuangan",
+  "id": "./",
+  "name": "Laporan Keuangan — Keuangan Keluarga",
+  "short_name": "Keuangan",
+  "description": "Catat dan pantau keuangan keluarga bersama pasangan.",
+  "lang": "id",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "background_color": "#070b14",
   "theme_color": "#070b14",
+  "categories": [
+    "finance",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "./icon-192.png",
@@ -31,16 +43,5 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
-  ],
-  "id": "laporan-keuangan-keluarga",
-  "lang": "id",
-  "description": "Catatan keuangan keluarga: transaksi, anggaran, tabungan, dan laporan.",
-  "categories": [
-    "finance",
-    "productivity"
-  ],
-  "display_override": [
-    "standalone"
-  ],
-  "orientation": "any"
+  ]
 }
